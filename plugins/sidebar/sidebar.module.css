@@ -60,6 +60,55 @@
 	background: none !important;
 }
 
+/*
+ * The end's letters are smaller than the name's and "needs you", and all three are centered in the line. An empty
+ * letter of their size makes its box as tall, so that all stand on one baseline.
+ */
+.end::before {
+	content: "\200b";
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/*
+ * A place's lock stands right after its name, as it says something of the place. Pi Roam has it at the line's end,
+ * before the count and the menu's button, which leaves a hole while there is neither.
+ */
+.row > div:has([data-coding-access]) {
+	/* A phone has the menu's button after all of these. */
+	grid-auto-flow: column;
+	grid-template-columns: minmax(0, max-content) auto minmax(max-content, 1fr);
+}
+
+.row > div:has([data-coding-access]):has(> [data-coding-fold]) {
+	grid-template-columns: var(--semantic-dimension-size-icon) minmax(0, max-content) auto minmax(max-content, 1fr);
+}
+
+.row span:has(> [data-coding-access]) {
+	display: contents;
+}
+
+.row [data-coding-access] {
+	/* Down to where the letters stand: centered, it looks high beside them. */
+	position: relative;
+	inset-block-start: 1px;
+	margin-inline-start: calc(0.25rem - var(--semantic-dimension-space-control-gap-large));
+}
+
+/* Most places are private, so the lock is faint. One shared, or whose agents may do more, stands out. */
+.row [data-coding-access="private"]:not([data-coding-access-elevated]) {
+	opacity: 0.6;
+}
+
+/* Its box's size, not that of the list's other icons. */
+.row [data-coding-access] > svg {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.row [data-coding-access] + span {
+	justify-self: end;
+}
+
 /* A thread's arrow for its things stands before the names, which stay where they are without it. */
 .row[data-opens] {
 	margin-inline-start: calc(

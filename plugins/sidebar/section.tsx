@@ -267,7 +267,7 @@ function ThreadRow({ line, model, row }: { readonly line: Line; readonly model: 
 const End = createContext<ReactNode>(null);
 
 function LineEnd() {
-	return useContext(End);
+	return <span className={styles.end}>{useContext(End)}</span>;
 }
 
 function Row({
