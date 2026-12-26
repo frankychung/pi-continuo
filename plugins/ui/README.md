@@ -8,7 +8,7 @@ How Pi Roam's own page looks. Every restyling of it goes here; what the sidebar 
 - The title bar, which names the chat while the sidebar is collapsed, says `project/thread`, or the project's name for its main. The icon before it is a ⎇ in the chat's color, plain for the global main; while the chat works, failed or has news, Pi Roam's own mark for that shows.
 - "1 plugin changed" in the title bar has an Apply button beside it, which applies right away. If Pi Roam refuses, the button says so and its tooltip why. The notice itself still opens the Plugins page. Not on a phone.
 - Tabs look like a browser's: the one in use is a filled box, the others are bare with a short line between them.
-- Rounded boxes have squircle corners, with larger radii. Circles and pills stay round, and a browser without `corner-shape` keeps Pi Roam's own corners.
+- Rounded boxes have squircle corners, with larger radii. Files and mentions among words have inline code's corners instead of a pill's. Circles stay round, and a browser without `corner-shape` keeps Pi Roam's own corners.
 - The sidebar's foot is lower and the collapsed sidebar narrower. The row under the message field is level with the foot's icons.
 - The working spinner stays in place when the page is zoomed; Pi Roam's own slides sideways in the Mac app. It turns without work for the page.
 - Code blocks fade at an edge with more to scroll to only under the pointer or with focus, which keeps long chats smooth.

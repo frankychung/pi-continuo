@@ -499,6 +499,11 @@
 	color: var(--semantic-color-text-primary);
 }
 
+/* A file, an upload or a mention among words has inline code's corners, not a pill's. */
+:global([class*="chip-module_root"]) {
+	--semantic-dimension-radius-full: var(--semantic-dimension-radius-small);
+}
+
 /*
  * Rounded boxes have squircle corners. A squircle looks squarer than a circle's arc of the same radius, so the radii
  * grow with it. A browser without `corner-shape` keeps Pi Roam's own corners.
@@ -510,15 +515,13 @@
 		--semantic-dimension-radius-large: 1.5rem;
 	}
 
-	/* Every part of Elanor's, but the ones that are circles or pills, then the boxes Pi Roam draws itself. */
+	/* Every part of Elanor's, but the ones that are circles, then the boxes Pi Roam draws itself. */
 	:global(
 			:is(
 				[class*="-module_"]:not(
 						[class*="radio-module_"],
 						[class*="switch-module_"],
-						[class*="scroll-area-module_thumb"],
-						[class*="chip-module_"][data-variant="soft"],
-						[class*="chip-module_"][data-variant="soft"] *
+						[class*="scroll-area-module_thumb"]
 					),
 				[class*="_rail_line"],
 				[class*="_figures_figure"],
