@@ -46,6 +46,7 @@ To follow another branch, add it to the end when you install: `git:github.com/gi
 - **Sidebar**: mains and threads by project, with search and filters. It shows which thread needs you.
 - **Answer formats**: auto, standard or digest, which gives the short answer first and folds the details below.
 - **Comments**: select words in an answer and comment on them. Comments wait in the message field, so you can send several at once.
+- **Read aloud**: a speaker on each answer reads it with a voice of Pi Roam's computer or your browser, and marks each sentence as it goes. Click a sentence to read from there.
 - **Web pages**: a tool for agents that reads a public page as text, with any model.
 - **Chime**: a sound when a chat needs you, fails or is done.
 - **Tour**: a one-minute practice round for newcomers. "How continuo works" in the command menu opens it again.

@@ -16,6 +16,7 @@ const NAMES = [
 	"continuo.picker",
 	"continuo.presets",
 	"continuo.sidebar",
+	"continuo.speech",
 	"continuo.tour",
 	"continuo.ui",
 	"continuo.web-fetch",

@@ -6,18 +6,33 @@ import {
 	PI_WORKSPACE,
 	RequestInbox,
 	type SelectionRow,
+	type TableItem,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { ReadAt } from "@earendil-works/pi-roam/v1/sessions";
 import { useAction, useHeld, useSelection, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import { markOf } from "@earendil-works/pi-roam/v1/web/sessions";
-import { useEffect, useMemo, useState } from "react";
+import type { AnswerFootProps } from "@earendil-works/pi-roam/v1/web/transcript";
+import { type ComponentType, useEffect, useMemo, useState } from "react";
 import { type ChatRow, Chats, Sessions } from "./contract.ts";
 import { corePlugin } from "./plugin.ts";
 import type { Question } from "./questions.ts";
 
 export { questionsOf } from "./questions.ts";
+
+/**
+ * What a plugin adds to a finished answer, drawn right after the row under it, inside the answer's element. Pi Roam
+ * lets one plugin replace that row, so core does, and draws every plugin's part.
+ */
+export type AnswerPart = { readonly part: string; readonly component: ComponentType<AnswerPartProps> };
+export type AnswerPartProps = Pick<AnswerFootProps, "answer" | "arrived">;
+
+/** Every plugin's part, by its name in plugin order. */
+export const AnswerParts = corePlugin.registry<readonly AnswerPart[], ReadonlyMap<string, TableItem<AnswerPart>>>(
+	"answer-parts",
+	{ version: 1 },
+);
 
 /**
  * What a session needs of the person, the most pressing first. `needs`: a question or an approval of it waits for them.

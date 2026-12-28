@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "continuo.speech",
+	"version": "0.1.0",
+	"title": "continuo speech",
+	"description": "Reads an answer aloud with the voices of Pi Roam's computer or your browser, each sentence marked as it is said.",
+	"requires": ["continuo.core"]
+}

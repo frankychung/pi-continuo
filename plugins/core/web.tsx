@@ -1,4 +1,4 @@
-import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { collectedByKey, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	Components,
 	command,
@@ -8,10 +8,18 @@ import {
 	requestForm,
 	thingPage,
 } from "@earendil-works/pi-roam/v1/web";
-import { composerPart, entryRenderer, SenderLine, toolCard } from "@earendil-works/pi-roam/v1/web/transcript";
+import {
+	AnswerFoot,
+	composerPart,
+	entryRenderer,
+	SenderLine,
+	toolCard,
+} from "@earendil-works/pi-roam/v1/web/transcript";
+import { AnswerFootWithParts } from "./answer-foot.tsx";
 import { PicksPart } from "./composer-picks.tsx";
 import { TrayPart } from "./composer-tray.tsx";
 import { SettingsKind } from "./contract.ts";
+import { AnswerParts } from "./contract.web.ts";
 import { EndedCommand, JobsCount, LaunchedCommand } from "./jobs.tsx";
 import { messages } from "./messages.ts";
 import { OPEN_MAIN, OpenMain } from "./open-main.tsx";
@@ -25,7 +33,8 @@ import { SETTINGS_READ, SettingsPart } from "./settings.tsx";
 import { MessageLine, ReportedLine, threadsCard } from "./thread-lines.tsx";
 import "./transcript.module.css";
 
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
+	host.serve(AnswerParts, { compose: (table, { report }) => collectedByKey(table, ({ part }) => part, report) });
 	thingPage(self, SettingsKind, {
 		title: messages.message("settings"),
 		icon: ForumIcon,
@@ -40,7 +49,10 @@ export default defineFacet((_host, self) => {
 	composerPart(self, { slot: "below", part: corePlugin.id("picks"), component: PicksPart });
 	composerPart(self, { slot: "below", part: corePlugin.id("tray"), component: TrayPart });
 	composerPart(self, { slot: "footer", part: corePlugin.id("jobs"), component: JobsCount });
-	self.contribute(Components, [componentOf(SenderLine, Sender, { replaces: true })]);
+	self.contribute(Components, [
+		componentOf(SenderLine, Sender, { replaces: true }),
+		componentOf(AnswerFoot, AnswerFootWithParts, { replaces: true }),
+	]);
 	entryRenderer(self, Asked, MessageLine);
 	entryRenderer(self, Told, MessageLine);
 	entryRenderer(self, Reported, ReportedLine);

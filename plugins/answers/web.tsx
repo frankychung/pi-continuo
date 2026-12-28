@@ -1,15 +1,15 @@
 // Digest answers and the switch of a chat's answer format (see the README). Pi Roam has no way to draw a reply's text,
-// so the digest comes with the row under a finished answer (`AnswerFoot`): it puts the
-// TL;DR above the text and hides the details in it. The text is found by Pi Roam's own marks on the page,
-// `data-transcript-answer` and `data-transcript-markdown`. Without them the answer stays as it is.
+// so the digest comes with a finished answer's parts (core's `AnswerParts`): it puts the TL;DR above the text and hides
+// the details in it. The text is found by Pi Roam's own marks on the page, `data-transcript-answer` and
+// `data-transcript-markdown`. Without them the answer stays as it is.
 
 import { Markdown } from "@earendil-works/elanor-markdown/react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { ChevronRightIcon, Components, componentOf, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { AnswerFoot, type AnswerFootProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
+import { ChevronRightIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { listsOf, questionsOf } from "../core/contract.web.ts";
+import { type AnswerPartProps, AnswerParts, listsOf, questionsOf } from "../core/contract.web.ts";
 import styles from "./answers.module.css";
 import { type Digest, digestOf, LABEL } from "./digest.ts";
 import { messages } from "./messages.ts";
@@ -18,19 +18,18 @@ import { FormatPart } from "./switch.tsx";
 
 export default defineFacet((_host, self) => {
 	composerPart(self, { slot: "controls", part: answersPlugin.id("format"), component: FormatPart });
-	self.contribute(Components, [componentOf(AnswerFoot, Foot, { replaces: true })]);
+	self.contribute(AnswerParts, [{ part: answersPlugin.id("digest"), component: DigestPart }]);
 	self.contribute(Translations, messages.translations);
 });
 
 /** The answers that finished on this page and folded: one drawn again later is folded from its start. */
 const folded = new Set<string>();
 
-/** The row under an answer, as Pi Roam draws it, and the digest above one that has a TL;DR, whatever the chat's format. */
-function Foot(props: AnswerFootProps) {
-	const { key, markdown } = props.answer;
+/** The digest above an answer that has a TL;DR, whatever the chat's format. */
+function DigestPart({ answer: { key, markdown }, arrived }: AnswerPartProps) {
 	const digest = useMemo(() => digestOf({ text: markdown }), [markdown]);
 	const here = useRef<HTMLSpanElement>(null);
-	const [waits, setWaits] = useState(props.arrived && !folded.has(key));
+	const [waits, setWaits] = useState(arrived && !folded.has(key));
 
 	/*
 	 * An answer that finishes while the person is scrolled up stays whole until they are back at the chat's end. Folding
@@ -59,7 +58,6 @@ function Foot(props: AnswerFootProps) {
 		<>
 			<span hidden ref={here} />
 			{digest === undefined || waits ? null : <Head digest={digest} key={markdown} markdown={markdown} />}
-			<props.BuiltIn {...props} />
 		</>
 	);
 }
@@ -80,7 +78,7 @@ function Head({ digest: { gist, context }, markdown }: { digest: Digest; markdow
 	 * and the paragraph before it stay unmarked, so they show either way, with core's inputs in them.
 	 */
 	useLayoutEffect(() => {
-		const answer = here.current!.closest("[data-transcript-answer]");
+		const answer = here.current!.closest<HTMLElement>("[data-transcript-answer]");
 		const outer = answer?.querySelector<HTMLElement>("[data-transcript-markdown]");
 		const text = outer?.firstElementChild;
 		if (!outer || !(text instanceof HTMLElement)) {
@@ -112,7 +110,8 @@ function Head({ digest: { gist, context }, markdown }: { digest: Digest; markdow
 		const details = blocks.filter((block) => block.dataset.continuoBlock === "details" && block.tagName !== "HR");
 		toggle.current!.hidden = details.length === 0;
 		// Questions that can't be found among the blocks must not be folded away with them.
-		const startsOpen = lists === undefined || isShort({ markdown, details });
+		const startsOpen =
+			lists === undefined || answer?.dataset.continuoUnfolded !== undefined || isShort({ markdown, details });
 		text.dataset.continuoDigest = startsOpen ? "open" : "folded";
 		setOpen(startsOpen);
 		outer.before(place);
