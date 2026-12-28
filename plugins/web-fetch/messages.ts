@@ -7,8 +7,12 @@ export const messages = webFetchPlugin.messages({
 		tickRead: "See the web fetch setting",
 		tickUse: "Follow the web fetch setting",
 		tickEdit: "Change the web fetch setting",
-		useRadius: "Use Radius's web search and fetch",
-		useRadiusNote:
-			"Off: agents can't call these two Radius tools, and always have continuo's web fetch. Radius's other tools stay.",
+		fetch: "Use Radius's web fetch",
+		fetchNote: "Off: agents can't call it, and always have continuo's web fetch.",
+		search: "Use Radius's web search",
+		searchNote: "Off: agents can't call it. Radius's other tools stay.",
+		askSearch: "Ask before a search with Radius",
+		askSearchNote: "You're asked the first time a chat wants to. Your yes covers its next searches.",
+		askTitle: "Search with Radius?",
 	},
 });

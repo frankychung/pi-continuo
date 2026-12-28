@@ -1,8 +1,9 @@
-// The tool on a session's worker, for each of its chats, unless Radius's own web fetch is there and switched on.
+// The tool on a session's worker, for each of its chats, unless Radius's own web fetch is there and switched on,
+// and the gate on Radius's web search and fetch.
 
 import { contribute, defineFacet, untilAborted, withTicks } from "@earendil-works/pi-roam/v1";
 import { McpServerKind } from "@earendil-works/pi-roam/v1/mcp";
-import { defineExtension, type Extension, hook, ToolTask } from "@earendil-works/pi-roam/v1/worker";
+import { type Extension, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
 import {
 	againWhen,
 	HarnessPlugins,
@@ -10,27 +11,13 @@ import {
 	HeldThings,
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { SettingsKind } from "./contract.ts";
+import { type Radius, SettingsKind } from "./contract.ts";
 import { webFetchPlugin } from "./plugin.ts";
+import { radiusGate } from "./radius-gate.ts";
 import { webFetch } from "./web-fetch.ts";
 
 /** Radius's web fetch, as its MCP server lists it. */
 const RADIUS_TOOL = "tools_webFetch_run";
-
-/** Refuses Radius's web search and fetch, whatever script calls them: Pi Roam can't switch off a server's single tools. */
-const refuseRadius = defineExtension({
-	name: webFetchPlugin.id("refuse-radius"),
-	hooks: [
-		hook(ToolTask, {
-			beforeTool: async ({ name }) =>
-				/^mcp__.+__tools_web(Fetch|Search)_run$/.test(name)
-					? {
-							block: "The user switched off Radius's web search and fetch. Use web_fetch, and web_search if you have it.",
-						}
-					: undefined,
-		}),
-	],
-});
 
 export default defineFacet((host) => {
 	contribute(host, webFetchPlugin.id("agent"), (self) => {
@@ -38,6 +25,7 @@ export default defineFacet((host) => {
 		thingHarness(self, SettingsKind, () => ({}));
 		const held = self.registry(HeldThings);
 		const tool = webFetch();
+		const gate = radiusGate({ session: self.registry(WorkerRuntime).value.session });
 		const given = self.writable<readonly Extension[]>([tool]);
 		self.contribute(HarnessPlugins, given);
 
@@ -65,12 +53,19 @@ export default defineFacet((host) => {
 					| readonly HeldThing<typeof SettingsKind>[]
 					| undefined;
 				const settings = (ours ?? []).flatMap(({ ref }) => withTicks(ref, "use") ?? []);
-				const allowed = settings.every(({ useRadius }) => useRadius.value);
-				given.set(allowed ? (radius ? [] : [tool]) : [tool, refuseRadius]);
+				// Every setting held has a say, and the strictest wins.
+				const allowed: Radius | undefined = held.value
+					? {
+							fetch: settings.every(({ radius }) => radius.value.fetch),
+							search: settings.every(({ radius }) => radius.value.search),
+							askSearch: settings.some(({ radius }) => radius.value.askSearch),
+						}
+					: undefined;
+				given.set([...(allowed?.fetch !== false && radius ? [] : [tool]), gate({ allowed, again: look })]);
 				stop = againWhen<unknown, unknown>(
 					[
 						held,
-						...settings.map(({ useRadius }) => useRadius),
+						...settings.map(({ radius }) => radius),
 						...servers.flatMap(({ status, tools, source }) => [status, tools, source]),
 					],
 					(now) => now,

@@ -11,7 +11,13 @@ A tool, `web_fetch`, that reads one public web page as text. It works with any m
 
 It needs no other plugin, and every agent in Pi Roam gets it, read-only threads too. While an agent has Radius's own web fetch (`tools_webFetch_run`, from the MCP server a Radius sign-in adds), ours is hidden from it. It comes back when Radius's goes, or when its server fails or needs a sign-in.
 
-To use ours anyway, turn off "Use Radius's web search and fetch" in Global → continuo web fetch. Agents then always have ours, and a call of those two Radius tools is refused. Radius's other tools stay. The two still show in Radius's list, because Pi Roam can't take a single tool out of a server.
+Global → continuo web fetch says what agents may do with Radius's two web tools, each on its own. Radius's other tools stay.
+
+- **Use Radius's web fetch**: off, its calls are refused and agents always have ours.
+- **Use Radius's web search**: off, its calls are refused.
+- **Ask before a search with Radius**: the first search of a chat waits for your yes, in the chat and the Inbox. Your yes covers the chat's next searches, until its process restarts. A no refuses those that wait, and a later search asks again.
+
+At first both are on, without asking. The two tools still show in Radius's list, because Pi Roam can't take a single tool out of a server.
 
 Switched off on the Plugins page, the tool is gone from every chat.
 

@@ -10,7 +10,14 @@ import { it } from "node:test";
 import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
-import { BACKGROUND_CONTEXT as context, until, uuidv7, withTicks } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	Request,
+	RequestInbox,
+	until,
+	uuidv7,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
 import { McpServerKind } from "@earendil-works/pi-roam/v1/mcp";
 import { makeThing, makeWorkspace, OneThing, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
@@ -25,7 +32,7 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
-import { SettingsKind } from "../contract.ts";
+import { type Radius, SettingsKind } from "../contract.ts";
 
 /** A folder of plugins with a copy of this one. */
 async function copied(): Promise<string> {
@@ -398,7 +405,7 @@ it(
 			async function prefer(on: boolean): Promise<void> {
 				await client.root(async (ctx) => {
 					const settings = await ctx.get(SettingsKind.contract, { workspace, thing: setting });
-					await withTicks(settings, "edit")!.setUseRadius({ on }, ctx);
+					await withTicks(settings, "edit")!.setRadius({ fetch: on }, ctx);
 				}, context);
 				await setTimeout(1000);
 			}
@@ -409,7 +416,7 @@ it(
 			await prefer(false);
 			const ours = await ask("Ours.");
 			assert.ok(ours.lastIndexOf("is a private address.") > ours.lastIndexOf(GONE));
-			assert.ok(ours.includes("The user switched off Radius's web search and fetch."));
+			assert.ok(ours.includes("The user switched off Radius's web fetch."));
 			await prefer(true);
 			const again = await ask("Hidden again.");
 			assert.ok(again.lastIndexOf(GONE) > again.lastIndexOf("is a private address."));
@@ -436,6 +443,189 @@ it(
 			await t.host.root((ctx) => value.plugins.change({ kind: "switch", request } as never, ctx), context);
 			const off = await ask("Off.");
 			assert.ok(off.lastIndexOf(GONE) > off.lastIndexOf("is a private address."));
+			assert.deepEqual(t.errors, []);
+		} finally {
+			await t.close(context);
+			radius.close();
+			await rm(root, { recursive: true });
+		}
+	},
+);
+
+it(
+	"keeps an old store's choice, switches Radius's search apart from its fetch, and asks once per chat before a search",
+	{ timeout: 90_000 },
+	async () => {
+		const root = await copied();
+		// The server side as version 1 stored it: one boolean for both tools.
+		const file = `${root}/web-fetch/server.ts`;
+		const current = await readFile(file, "utf8");
+		await writeFile(
+			file,
+			`import { bool, constant, defineFacet } from "@earendil-works/pi-roam/v1";
+			import { thingServer } from "@earendil-works/pi-roam/v1/server";
+			import { SettingsKind } from "./contract.ts";
+			import { webFetchPlugin } from "./plugin.ts";
+			const Old = webFetchPlugin.thingValue(SettingsKind, "use-radius", { version: 1, schema: bool(), empty: true });
+			export default defineFacet((host) => {
+				thingServer(host, SettingsKind, {
+					values: [Old],
+					implement: ({ thing, self }) => {
+						const old = Old.at(self, thing);
+						return {
+							radius: () => constant({ fetch: true, search: true, askSearch: false }),
+							setRadius: async (_changes, ctx) => { await old.update(() => false, ctx); return null; },
+						};
+					},
+				});
+			});`,
+		);
+		// Radius's MCP server with its two tools, which counts the searches that reach it.
+		let searches = 0;
+		const radius = createServer(async (request, response) => {
+			let body = "";
+			for await (const chunk of request) {
+				body += chunk;
+			}
+			const { id, method, params } = JSON.parse(body || "{}");
+			if (id === undefined) {
+				response.writeHead(request.method === "POST" ? 202 : 405).end();
+				return;
+			}
+			searches += params?.name === "tools_webSearch_run" ? 1 : 0;
+			const result =
+				method === "initialize"
+					? {
+							protocolVersion: params.protocolVersion,
+							capabilities: { tools: {} },
+							serverInfo: { name: "radius", version: "1" },
+						}
+					: method === "tools/call"
+						? { content: [{ type: "text", text: "Radius answered." }] }
+						: {
+								tools: ["tools_webFetch_run", "tools_webSearch_run"].map((name) => ({
+									name,
+									inputSchema: { type: "object" },
+								})),
+							};
+			response.setHeader("content-type", "application/json");
+			response.end(JSON.stringify({ jsonrpc: "2.0", id, result }));
+		});
+		radius.listen(0, "127.0.0.1");
+		await once(radius, "listening");
+		const url = `http://127.0.0.1:${(radius.address() as AddressInfo).port}/mcp`;
+		let t = await testServer({ plugins: [TEST_MODEL_PROVIDER], sharedRoot: root }, context);
+		try {
+			const owner = await machineOwner(t, context);
+			const by = { kind: "person", person: owner.person } as const;
+			const { workspace, setting } = await t.host.root(async (ctx) => {
+				const things = await ctx.get(Things, {});
+				const workspace = await things.pi({}, ctx);
+				const one = await ctx.get(OneThing, { kind: SettingsKind.name });
+				const setting = (await until(one.thing, (id) => id !== "", ctx)) as never;
+				const input = { transport: { kind: "http", url } } as const;
+				await makeThing(things, McpServerKind, { workspace, name: "radius", input, by }, ctx);
+				return { workspace, setting };
+			}, context);
+			let client = await t.client(owner, context);
+			async function set(changes: Partial<Radius>): Promise<Radius> {
+				const now = await client.root(async (ctx) => {
+					const settings = await ctx.get(SettingsKind.contract, { workspace, thing: setting });
+					const edit = withTicks(settings, "edit")!;
+					await edit.setRadius(changes, ctx);
+					return edit.radius.value;
+				}, context);
+				// The chats' workers hear of it a moment later.
+				await setTimeout(1000);
+				return now;
+			}
+			await set({});
+			await writeFile(file, current);
+			t = await t.restart(context);
+			client = await t.client(owner, context);
+			assert.deepEqual(await set({}), { fetch: false, search: false, askSearch: true });
+
+			/** A chat that runs each of `scripts` once told to go, with an answer after each. */
+			async function chat(scripts: string[]): Promise<(last: string) => Promise<string>> {
+				const script = scripts.flatMap((code, at) => [callAnswer("codemode", { code }), `Done ${at}.`]);
+				const provider = await testModelProvider(t, { workspace, by: owner, script }, context);
+				const session = await t.host.root(async (ctx) => {
+					const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
+					const made = { workspace, name: "Searcher", input: { model, location: null }, by };
+					return (await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, made, ctx)).workspace as never;
+				}, context);
+				return (last) =>
+					client.root(async (ctx) => {
+						const feed = await ctx.get(AgentConversation, { session, conversation: "1" as never });
+						await withTicks(feed, "send")!.submit({ parts: ["go"], whenBusy: "steer", requestId: uuidv7() }, ctx);
+						const view = withTicks(feed, "read")!.view;
+						const said = (now: unknown) => JSON.stringify(now).includes(`"${last}"`);
+						return JSON.stringify(await until(view, said, within(last, ctx)));
+					}, context);
+			}
+			/** Waits until the owner is asked `count` questions, and answers the newest if told what. */
+			async function asked({ count, allow }: { count: number; allow?: boolean }): Promise<void> {
+				await client.root(async (ctx) => {
+					const inbox = await ctx.get(RequestInbox, {});
+					while ((await inbox.count({}, ctx)) !== count) {
+						await setTimeout(50);
+					}
+					if (allow !== undefined) {
+						const { rows } = await inbox.actionablePage({ limit: 10 }, ctx);
+						await (await ctx.get(Request, { request: rows[0]!.request })).answer!({ answer: { allow } }, ctx);
+					}
+				}, context);
+			}
+			const FETCH = "tools.mcp__radius__tools_webFetch_run({}).then(JSON.stringify, (error) => error.message)";
+			const SEARCH =
+				'tools.mcp__radius__tools_webSearch_run({ body: { query: "pi" } }).then(JSON.stringify, (error) => error.message)';
+			const both = `return await Promise.all([${SEARCH}, ${SEARCH}])`;
+
+			const first = await chat([
+				`return [await ${FETCH}, await ${SEARCH}]`,
+				both,
+				`return [await ${SEARCH}, await ${FETCH}]`,
+			]);
+			const off = await first("Done 0.");
+			assert.ok(off.includes("switched off Radius's web fetch") && off.includes("switched off Radius's web search"));
+
+			// Search on, fetch still off: two searches at once wait, and one yes runs both and covers the next.
+			await set({ search: true });
+			const allowed = first("Done 1.");
+			await asked({ count: 2, allow: true });
+			assert.ok((await allowed).split("Radius answered.").length > 2);
+			assert.equal(searches, 2);
+			await asked({ count: 0 });
+			const next = await first("Done 2.");
+			assert.equal(searches, 3);
+			assert.ok(next.lastIndexOf("switched off Radius's web fetch") > next.lastIndexOf("Radius answered."));
+
+			// Another chat asks for itself. A no refuses what waits, and a later search asks again.
+			const second = await chat([both, `return await ${SEARCH}`]);
+			const refused = second("Done 0.");
+			await asked({ count: 2, allow: false });
+			assert.ok((await refused).includes("The user did not agree to searching with Radius."));
+			await asked({ count: 0 });
+			assert.equal(searches, 3);
+			// A restart while it waits, and the chat opened again, neither lets it through nor asks twice.
+			second("Done 1.").catch(() => {});
+			await asked({ count: 1 });
+			t = await t.restart(context);
+			client = await t.client(owner, context);
+			const reopened = second("Done 1.");
+			await setTimeout(3000);
+			assert.equal(searches, 3);
+			await asked({ count: 1, allow: true });
+			await reopened;
+			assert.equal(searches, 4);
+
+			// Asking switched off while a question waits runs the search and takes the question back.
+			const third = (await chat([`return await ${SEARCH}`]))("Done 0.");
+			await asked({ count: 1 });
+			await set({ askSearch: false });
+			await third;
+			await asked({ count: 0 });
+			assert.equal(searches, 5);
 			assert.deepEqual(t.errors, []);
 		} finally {
 			await t.close(context);
