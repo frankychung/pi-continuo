@@ -352,7 +352,7 @@
 }
 
 /* The composer's footer is level with that foot's icons. A phone has no sidebar and keeps Pi Roam's room. */
-:global(html:has([data-coding-sidebar]) [data-main-foot]) {
+:global([data-coding-sidebar] ~ * [data-main-foot]) {
 	--dock-room: 0.5rem;
 }
 
